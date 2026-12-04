@@ -675,6 +675,7 @@ const hard=(m,x)=>Object.assign(new Error(m),{fatal:true},x||{});
 async function apiError(res){let e={};try{e=(await res.json()).error||{}}catch(_){}return classify(res.status,e)}
 function classify(code,e){
   const msg=String(e.message||''),all=msg+' '+JSON.stringify(e.details||'');
+  if(code===402||/prepayment credits|credits are depleted/i.test(msg))return hard('Your Google AI credits are used up, so Gemini refused. Add credits in Google AI Studio (ai.studio/projects → Billing), or use a key from a project without billing.',{settings:true,billing:true});
   if(code===400&&/API key not valid|API_KEY_INVALID/i.test(all))return hard('Gemini rejected your API key. Open Settings and paste it again.',{settings:true});
   if(code===401||code===403)return hard('Your key can’t use this model. Open Settings, tap Check key, and pick a model that works.'+(msg?' ('+msg.slice(0,140)+')':''),{settings:true});
   if(code===404)return hard('This model wasn’t found. Open Settings, tap Check key, and pick another model.',{settings:true});
@@ -864,7 +865,7 @@ $('#model').addEventListener('change',e=>LS.set('model',e.target.value));
 async function probe(key,id){
   try{const r=await fetch(`${API}/models/${encodeURIComponent(id)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({contents:[{role:'user',parts:[{text:'Reply with the single word OK.'}]}]})});
-    if(r.ok)return true;return (await apiError(r)).message}catch(_){return 'Network problem'}
+    if(r.ok)return true;return await apiError(r)}catch(_){return new Error('Network problem')}
 }
 $('#checkKey').addEventListener('click',async()=>{
   const st=$('#keyStatus'),key=$('#key').value.trim();
@@ -879,15 +880,16 @@ $('#checkKey').addEventListener('click',async()=>{
       .map(m=>({id:String(m.name).replace(/^models\//,''),label:m.displayName||''})).filter(m=>/^gemini-/.test(m.id)&&!SKIP.test(m.id));
   }catch(e){return say(e.message||'Could not reach Gemini.','bad')}
   LS.set('models',list);fillModels(list);
-  const tried=[];
+  const tried=[];let last=null;
   for(const id of ['gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash',...list.map(m=>m.id)]){
     if(tried.includes(id)||!list.some(m=>m.id===id))continue;tried.push(id);
     say('Checking '+modelName(id)+'…');
     const ok=await probe(key,id);
     if(ok===true){LS.set('model',id);$('#model').value=id;
       return say('Key works. Using '+modelName(id)+(tried.length>1?' (the stronger model needs billing on your key).':'.'),'good')}
+    last=ok;if(ok.billing)break; // billing errors apply to every model on the key
   }
-  say('Your key works but no transcription model answered. Check the key in Google AI Studio.','bad');
+  say(last&&last.billing?last.message:'Your key works but no transcription model answered'+(last?': '+last.message:'. Check the key in Google AI Studio.'),'bad');
 });
 $('#wipe').addEventListener('click',async()=>{if(!confirm('Delete all saved transcripts and audio from this phone? Your key stays.'))return;
   for(const j of await DB.all('jobs'))await deleteJob(j);toast('Deleted');refreshHome()});
