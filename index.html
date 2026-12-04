@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Memo Transcriber</title>
+<meta name="description" content="Shrink long recordings on your iPhone and transcribe them with Gemini.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Transcribe">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* VOICE: calm, exact field-recorder companion; few words, big targets.
+   IDEA: the recording is a strip of tape, cut at its pauses; each piece turns solid once transcribed.
+   PICTURE: the tape strip on the progress screen (real speech/pause data + part cuts + status).
+   COLOUR+TYPE: white / near-black ink, one record-button red for action; system SF + PingFang TC.
+   LAYOUT: one 640px column; result screen has a docked action bar. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--card:#f3f4f5;--ink:#141618;--muted:#5d636a;--line:#dfe2e5;--accent:#df3328;--accent-ink:#ffffff;--soft:#fde4e2;--ok:#1d7a4b;--warn:#a85d00;
+  --sp1:#2563eb;--sp2:#c2410c;--sp3:#15803d;--sp4:#9333ea;--sp5:#0e7490;--sp6:#be185d}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101214;--card:#1b1e21;--ink:#eff1f3;--muted:#9aa1a9;--line:#2c3035;--accent:#ff5a4e;--accent-ink:#1a0806;--soft:#3b1d1a;--ok:#4cc38a;--warn:#f2a640;
+  --sp1:#7aa7ff;--sp2:#ff9a5c;--sp3:#5fd38d;--sp4:#c49bff;--sp5:#4fd1e8;--sp6:#ff7ab6}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip;
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","Noto Sans TC","Helvetica Neue",Arial,sans-serif;
+  padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:640px;margin:0 auto}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 4px}
+h1{font-size:24px;line-height:1.1;margin:0;letter-spacing:-.015em}
+h2{font-size:17px;line-height:1.3;margin:0 0 10px}
+.icon-btn{width:44px;height:44px;flex:none;border-radius:22px;border:0;background:var(--card);display:grid;place-items:center}
+.card{background:var(--card);border-radius:18px;padding:18px;margin:14px 0}
+.lead{color:var(--muted);margin:4px 0 0;font-size:15px}
+.hint{color:var(--muted);font-size:14px;margin:12px 2px 0}
+.opt{font-weight:400;color:var(--muted);font-size:14px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 14px;border:2px dashed var(--line);border-radius:16px;cursor:pointer;background:var(--bg)}
+.pick.has{border-style:solid;border-color:var(--ink)}
+.pick .big{font-size:18px;font-weight:650;overflow-wrap:anywhere}
+.pick svg{color:var(--accent)}
+.fld{display:block;margin:14px 0 0}
+.fld>span{display:block;font-size:14px;font-weight:600;margin:0 0 6px}
+.fld input,.fld textarea,.fld select{width:100%;font-size:16px;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);resize:vertical}
+.fld small,.chk small{display:block;color:var(--muted);font-size:13px;margin-top:6px;font-weight:400}
+.seg{display:flex;gap:3px;padding:3px;border-radius:13px;background:var(--bg);border:1px solid var(--line)}
+.seg button{flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;font-size:15px}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.chk{display:flex;gap:12px;align-items:flex-start;margin:16px 0 2px;font-weight:600;font-size:15px}
+.chk input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent);flex:none}
+.primary,.ghost,.plain{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border-radius:16px;border:0;font-weight:650;font-size:17px;padding:0 16px}
+.primary{background:var(--accent);color:var(--accent-ink)}
+.primary:disabled{opacity:.45}
+.ghost{background:transparent;border:1.5px solid var(--line)}
+.plain{background:var(--card);font-weight:600;font-size:16px;min-height:50px;justify-content:flex-start;margin:8px 0 0}
+.sec{margin:28px 2px 8px;font-size:15px;color:var(--muted);font-weight:600}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.list .open{flex:1;text-align:left;border:0;background:none;padding:12px 2px;min-height:58px}
+.list .open b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .open span{color:var(--muted);font-size:14px}
+.list .x{width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:22px;flex:none}
+.foot{color:var(--muted);font-size:13px;margin:22px 4px 0}
+.banner{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:16px;padding:14px 16px;margin:14px 0}
+.banner p{margin:0;font-size:15px}
+.banner button{flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:650}
+.kicker{margin:0 0 4px;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{font-size:22px;line-height:1.15;margin:0;text-wrap:balance}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:16px 0 0}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s}
+.strip{position:relative;height:64px;margin:16px 0 0;border-radius:10px;background:var(--bg);overflow:hidden}
+.strip canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.live{margin:0;font-size:15px;color:var(--ink);max-height:7.8em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical}
+.err{background:var(--soft)}
+.err p{margin:0 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 140px;min-height:46px;border-radius:12px;border:0;background:var(--bg);font-weight:600}
+.parts{list-style:none;padding:0;margin:14px 0 0}
+.parts li{display:flex;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);font-size:15px}
+.parts .t{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{font-size:13px;font-weight:600;padding:2px 10px;border-radius:20px;background:var(--card);color:var(--muted);white-space:nowrap}
+.pill.done{color:var(--ok)}.pill.active{color:var(--accent)}.pill.failed{color:var(--warn)}
+.actions{margin:18px 0 0}
+.back{border:0;background:none;color:var(--accent);font-weight:600;min-height:44px;padding:0;font-size:16px}
+.title{font-size:26px;line-height:1.15;margin:6px 0 0;overflow-wrap:anywhere;text-wrap:balance}
+.warn{background:var(--soft);font-size:15px}
+.spk{display:grid;grid-template-columns:14px minmax(0,1fr);gap:4px 10px;align-items:center;margin:12px 0 0}
+.spk i{width:12px;height:12px;border-radius:6px}
+.spk input{width:100%;font-size:16px;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg)}
+.spk small{grid-column:2;color:var(--muted);font-size:13px}
+.doc{margin:22px 0 0;font-size:17px;line-height:1.75}
+.turn{margin:0 0 20px}
+.who{font-weight:700;font-size:15px;margin:0 0 2px}
+.turn p{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.gap{color:var(--warn);font-size:15px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:8px;justify-content:center;
+  padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.dock>*{max-width:220px}
+.dock button{flex:1;min-height:50px;border-radius:14px;border:0;background:var(--card);font-weight:650;font-size:16px}
+.dock .primary{background:var(--accent);color:var(--accent-ink)}
+.dock .narrow{flex:0 0 56px}
+dialog{border:0;border-radius:22px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.sheet{padding:20px}
+.sheet .top{padding:0 0 6px}
+.status{margin:12px 0 0;font-size:15px}
+.status.good{color:var(--ok)}.status.bad{color:var(--warn)}
+.keyrow{display:flex;gap:8px}
+.keyrow input{flex:1}
+.keyrow button{flex:none;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+a{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;
+  background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:22px;font-weight:600;font-size:15px;transition:.25s;z-index:20;max-width:calc(100vw - 32px)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Memo Transcriber</h1>
+    <button class="icon-btn" id="openSettings" aria-label="Settings">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <!-- HOME -->
+  <section id="home">
+    <div id="resumeBox"></div>
+    <div class="card">
+      <label class="pick" for="file" id="pickZone">
+        <svg width="54" height="34" viewBox="0 0 54 34" aria-hidden="true" fill="currentColor"><rect x="0" y="13" width="4" height="8" rx="2"/><rect x="7" y="8" width="4" height="18" rx="2"/><rect x="14" y="2" width="4" height="30" rx="2"/><rect x="21" y="10" width="4" height="14" rx="2"/><rect x="28" y="5" width="4" height="24" rx="2"/><rect x="35" y="11" width="4" height="12" rx="2"/><rect x="42" y="7" width="4" height="20" rx="2"/><rect x="49" y="13" width="4" height="8" rx="2"/></svg>
+        <span class="big" id="pickTitle">Choose a recording</span>
+        <span class="lead" id="pickSub">Voice Memos, MP3, WAV or a video. Any length or size.</span>
+      </label>
+      <input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.mov,.flac,.ogg,.opus,.webm,.wma,.amr" hidden>
+      <p class="hint">From Voice Memos: open the recording, tap <b>•••</b> → <b>Save to Files</b>, then choose it here.</p>
+    </div>
+
+    <div class="card">
+      <h2>About this recording <span class="opt">· optional, improves accuracy</span></h2>
+      <label class="fld"><span>Who is speaking?</span>
+        <input id="speakers" autocomplete="off" autocapitalize="words" placeholder="e.g. Fred (me), Amy, Mr. Lin">
+        <small>Names help Gemini label speakers. Leave empty for 說話者 A, B, C.</small></label>
+      <label class="fld"><span>Topic, names and jargon</span>
+        <textarea id="context" rows="3" placeholder="e.g. Q3 pricing review with a supplier. Shopify, ROAS, 鳳梨酥禮盒"></textarea></label>
+      <div class="fld"><span>Transcript style</span>
+        <div class="seg" role="radiogroup" id="style">
+          <button type="button" role="radio" data-v="clean">Clean</button>
+          <button type="button" role="radio" data-v="verbatim">Word-for-word</button>
+        </div>
+        <small id="styleHint"></small></div>
+      <div class="fld"><span>Writing</span>
+        <div class="seg" role="radiogroup" id="lang">
+          <button type="button" role="radio" data-v="zh">繁體中文 + English</button>
+          <button type="button" role="radio" data-v="auto">Same as spoken</button>
+        </div></div>
+      <label class="chk"><input type="checkbox" id="boost"><span>Boost quiet voices<small>Evens out near and far speakers before transcribing.</small></span></label>
+    </div>
+
+    <button class="primary" id="start">Choose a recording</button>
+
+    <div id="recentWrap" hidden>
+      <h2 class="sec">Saved on this phone</h2>
+      <ul class="list" id="recent"></ul>
+    </div>
+    <p class="foot">Your audio is shrunk here on the phone. Only the small copy goes to Google Gemini, using your own key. Transcripts are saved on this phone only.</p>
+  </section>
+
+  <!-- RUN -->
+  <section id="run" hidden>
+    <div class="card">
+      <p class="kicker" id="runName"></p>
+      <h2 id="stage">Starting…</h2>
+      <p class="lead" id="sub"></p>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="strip"><canvas id="strip" aria-label="Recording timeline"></canvas></div>
+      <div class="legend"><span><i style="background:var(--ink)"></i>Transcribed</span><span><i style="background:var(--accent)"></i>Working</span><span><i style="background:var(--line)"></i>Waiting</span><span>Gaps are pauses</span></div>
+    </div>
+    <div class="card err" id="errBox" hidden>
+      <p id="errMsg"></p>
+      <div class="row"><button type="button" id="errRetry">Try again</button><button type="button" id="errSettings">Settings</button><button type="button" id="errHome">Home</button></div>
+    </div>
+    <div class="card" id="liveCard" hidden><h2>Latest words</h2><p class="live" id="live"></p></div>
+    <ol class="parts" id="parts"></ol>
+    <p class="foot">Keep Safari open with the screen on. If it stops, your progress is saved: open the app again and tap Resume.</p>
+    <div class="actions"><button class="ghost" id="stop" type="button">Stop</button></div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="result" hidden>
+    <button class="back" id="back" type="button">‹ New recording</button>
+    <h2 class="title" id="resTitle"></h2>
+    <p class="lead" id="resMeta"></p>
+    <div class="card warn" id="resWarn" hidden></div>
+    <div class="card" id="spkCard">
+      <h2>Speakers</h2>
+      <p class="lead">Type a name once and it changes everywhere.</p>
+      <div id="spk"></div>
+    </div>
+    <article class="doc" id="doc"></article>
+    <div class="card" id="moreCard">
+      <h2>More</h2>
+      <button class="plain" id="saveTxt" type="button">Save transcript (.txt) to Files</button>
+      <button class="plain" id="shareMp3" type="button">Share the small audio (.mp3), e.g. to NotebookLM</button>
+      <button class="plain" id="retryFailed" type="button" hidden>Retry missing parts</button>
+      <button class="plain" id="delJob" type="button">Delete this transcript</button>
+    </div>
+    <div class="dock" id="dock" hidden>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" class="primary" id="share">Share</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <div class="sheet">
+    <div class="top"><h2 style="margin:0">Settings</h2><button class="icon-btn" id="closeSettings" type="button" aria-label="Close">✕</button></div>
+    <label class="fld"><span>Gemini API key</span>
+      <div class="keyrow"><input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your key"><button type="button" id="showKey">Show</button></div>
+      <small>Get one free at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It is stored only on this phone.</small></label>
+    <label class="fld"><span>Model</span><select id="model"></select>
+      <small>“Check key” picks the strongest model your key can use.</small></label>
+    <button class="primary" id="checkKey" type="button" style="margin-top:16px">Check key</button>
+    <p class="status" id="keyStatus" role="status"></p>
+    <p class="foot" style="margin-top:16px">On Google’s free tier, Google may use the audio you send to improve its products. Turn on billing in Google AI Studio to switch that off; a 2-hour recording then costs roughly US$1 or less.</p>
+    <button class="plain" id="wipe" type="button">Delete all saved transcripts</button>
+  </div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+'use strict';
+const $=s=>document.querySelector(s);
+const API='https://generativelanguage.googleapis.com/v1beta';
+const CORE='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/';
+const WASM_BYTES=32232419;
+const OPENCC='https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/cn2t.js';
+const PART=600; // target part length in seconds
+const MODELS=[
+  ['gemini-4-neon','Gemini 4 Neon','stronger, needs billing'],
+  ['gemini-4-hydrogen','Gemini 4 Hydrogen','works on the free tier'],
+  ['gemini-4-carbon','Gemini 4 Carbon','strongest, slowest, needs billing'],
+  ['gemini-3.8-flash','Gemini 3.8 Flash','fast, free tier'],
+];
+const SKIP=/(tts|image|embed|live|robotics|transcribe|native-audio|nano|omni|lyria|decision|veo|imagen|computer|genie|antigravity|research|learnlm|gemma)/i;
+
+/* ---------- small helpers ---------- */
+const LS={get(k,d){try{const v=localStorage.getItem('mt.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},
+          set(k,v){try{localStorage.setItem('mt.'+k,JSON.stringify(v))}catch(_){}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function clock(t){t=Math.max(0,Math.round(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;
+  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')}
+function size(b){return b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB'}
+function when(ts){const d=new Date(ts);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}
+function modelName(id){const m=MODELS.find(x=>x[0]===id);return m?m[1]:id}
+function baseName(n){return (n||'Recording').replace(/\.[^.]+$/,'')}
+let toastT=0;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200)}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
+function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(blob)})}
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
+async function shareBlob(blob,name,title){
+  const f=new File([blob],name,{type:blob.type||'application/octet-stream'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f],title});return}catch(e){if(e&&e.name==='AbortError')return}
+  }
+  saveBlob(blob,name);
+}
+
+/* ---------- storage (IndexedDB, with an in-memory fallback) ---------- */
+let dbp=null;
+function openDB(){if(!dbp)dbp=new Promise((res,rej)=>{let r;try{r=indexedDB.open('memo-transcriber',1)}catch(e){rej(e);return}
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('jobs'))d.createObjectStore('jobs',{keyPath:'id'});if(!d.objectStoreNames.contains('blobs'))d.createObjectStore('blobs')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbp}
+const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function os(n,mode){return (await openDB()).transaction(n,mode).objectStore(n)}
+const DB={
+  put:async(n,v,k)=>{try{return await rq((await os(n,'readwrite')).put(v,k))}catch(e){console.warn('save failed',e)}},
+  get:async(n,k)=>{try{return await rq((await os(n,'readonly')).get(k))}catch(e){return undefined}},
+  all:async n=>{try{return await rq((await os(n,'readonly')).getAll())}catch(e){return []}},
+  del:async(n,k)=>{try{return await rq((await os(n,'readwrite')).delete(k))}catch(e){}},
+};
+const mem=new Map();
+async function putBlob(k,b){mem.set(k,b);await DB.put('blobs',b,k)}
+async function getBlob(k){return mem.get(k)||await DB.get('blobs',k)}
+async function delBlob(k){mem.delete(k);await DB.del('blobs',k)}
+const saveJob=job=>DB.put('jobs',JSON.parse(JSON.stringify(job)));
+async function deleteJob(job){
+  await delBlob(job.id+':full');
+  for(let i=0;i<(job.parts||[]).length+2;i++)await delBlob(job.id+':p'+i);
+  await DB.del('jobs',job.id);
+}
+
+/* ---------- libraries: download once, keep in Cache Storage ---------- */
+async function libURL(url,type,onp){
+  let cache=null;try{cache=await caches.open('mt-lib-v1')}catch(_){}
+  const hit=cache&&await cache.match(url);
+  if(hit){onp&&onp(1,1);return URL.createObjectURL(new Blob([await hit.blob()],{type}))}
+  const net=await fetch(url);
+  if(!net.ok)throw new Error('Download failed ('+net.status+'). Check your connection.');
+  const parts=[];let got=0;const rd=net.body.getReader();
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onp&&onp(got)}
+  const blob=new Blob(parts,{type});
+  if(cache)try{await cache.put(url,new Response(blob,{headers:{'content-type':type}}))}catch(_){}
+  return URL.createObjectURL(blob);
+}
+
+/* ---------- ffmpeg (WebAssembly) in a worker; reads the file in place, no full copy ---------- */
+function ffWorker(){
+  let core=null;
+  self.onmessage=async e=>{
+    const {id,cmd,a}=e.data;let r=true;
+    try{
+      if(cmd==='load'){
+        importScripts(a.coreURL);
+        core=await self.createFFmpegCore({mainScriptUrlOrBlob:a.coreURL+'#'+btoa(JSON.stringify({wasmURL:a.wasmURL,workerURL:''}))});
+        core.setLogger(d=>self.postMessage({log:d.message}));
+        core.setProgress(d=>self.postMessage({prog:d}));
+      }else if(cmd==='mount'){
+        try{core.FS.mkdir(a.dir)}catch(_){}
+        core.FS.mount(core.FS.filesystems.WORKERFS,{files:[a.file]},a.dir);
+      }else if(cmd==='unmount'){core.FS.unmount(a.dir)}
+      else if(cmd==='exec'){core.setTimeout(-1);core.exec(...a.args);r=core.ret;core.reset()}
+      else if(cmd==='read'){r=core.FS.readFile(a.path)}
+      else if(cmd==='rm'){try{core.FS.unlink(a.path)}catch(_){}}
+      self.postMessage({id,r},r instanceof Uint8Array?[r.buffer]:[]);
+    }catch(err){self.postMessage({id,err:String(err&&err.message||err)})}
+  };
+}
+const FF={w:null,seq:0,pend:new Map(),onlog:null,onprog:null,
+  async load(onp){
+    if(this.w)return;
+    const [coreURL,wasmURL]=await Promise.all([libURL(CORE+'ffmpeg-core.js','text/javascript'),libURL(CORE+'ffmpeg-core.wasm','application/wasm',onp)]);
+    this.w=new Worker(URL.createObjectURL(new Blob(['('+ffWorker.toString()+')()'],{type:'text/javascript'})));
+    this.w.onmessage=e=>{const d=e.data;
+      if('log' in d){this.onlog&&this.onlog(d.log);return}
+      if('prog' in d){this.onprog&&this.onprog(d.prog);return}
+      const p=this.pend.get(d.id);if(!p)return;this.pend.delete(d.id);
+      if('err' in d)p.rej(new Error(d.err));else p.res(d.r)};
+    this.w.onerror=e=>{if(e.preventDefault)e.preventDefault();this.fail(new Error('The converter crashed. The phone may be short on memory: close other apps and try again.'))};
+    try{await this.call('load',{coreURL,wasmURL})}catch(e){this.kill();throw e}
+  },
+  call(cmd,a){if(!this.w)return Promise.reject(new Error('Stopped'));
+    return new Promise((res,rej)=>{const id=++this.seq;this.pend.set(id,{res,rej});this.w.postMessage({id,cmd,a})})},
+  exec(args){return this.call('exec',{args})},
+  fail(err){for(const p of this.pend.values())p.rej(err);this.pend.clear()},
+  kill(){if(this.w){this.w.terminate();this.w=null}this.fail(new Error('Stopped'))}
+};
+
+/* ---------- UI state ---------- */
+let picked=null,busy=false,stopFlag=false,curCtrl=null,current=null;
+const settingsUI={style:LS.get('style','clean'),lang:LS.get('lang','zh')};
+function view(name){for(const id of ['home','run','result'])$('#'+id).hidden=id!==name;$('#dock').hidden=name!=='result';window.scrollTo(0,0)}
+function stage(t,s){$('#stage').textContent=t;if(s!==undefined)$('#sub').textContent=s}
+function sub(s){$('#sub').textContent=s}
+function bar(f){$('#barFill').style.width=(Math.max(0,Math.min(1,f))*100).toFixed(1)+'%'}
+function seg(id,val,onchange){
+  const el=$('#'+id);
+  const paint=v=>{for(const b of el.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.v===v))};
+  paint(val);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;paint(b.dataset.v);onchange(b.dataset.v)});
+}
+function styleHint(){$('#styleHint').textContent=settingsUI.style==='clean'
+  ?'Removes 嗯、呃、um and false starts, fixes punctuation, keeps every meaningful word.'
+  :'Keeps every sound as spoken, including fillers and repeats.'}
+seg('style',settingsUI.style,v=>{settingsUI.style=v;LS.set('style',v);styleHint()});
+seg('lang',settingsUI.lang,v=>{settingsUI.lang=v;LS.set('lang',v)});
+styleHint();
+$('#speakers').value=LS.get('speakers','');
+$('#context').value=LS.get('context','');
+$('#boost').checked=LS.get('boost',true);
+$('#speakers').addEventListener('input',e=>LS.set('speakers',e.target.value));
+$('#context').addEventListener('input',e=>LS.set('context',e.target.value));
+$('#boost').addEventListener('change',e=>LS.set('boost',e.target.checked));
+
+function updateStart(){
+  const b=$('#start');
+  if(!LS.get('key',''))b.textContent='Add your Gemini key to start';
+  else if(!picked)b.textContent='Choose a recording';
+  else b.textContent='Shrink & transcribe';
+}
+function choose(f){
+  picked=f;
+  $('#pickZone').classList.add('has');
+  $('#pickTitle').textContent=f.name;
+  $('#pickSub').textContent=size(f.size)+' · tap to choose a different file';
+  updateStart();
+}
+$('#file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)choose(f);e.target.value=''});
+$('#start').addEventListener('click',()=>{
+  if(!LS.get('key',''))return openSettings();
+  if(!picked)return $('#file').click();
+  startNew(picked);
+});
+
+/* ---------- wake lock: keep the screen on while working ---------- */
+let wl=null;
+async function wake(on){try{
+  if(on&&!wl&&'wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}
+  if(!on&&wl){await wl.release();wl=null}}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&busy)wake(true)});
+const whenVisible=()=>document.hidden?new Promise(r=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);r()}};document.addEventListener('visibilitychange',f)}):Promise.resolve();
+
+/* ---------- the tape strip ---------- */
+let stripData=null,stripRaf=0;
+function strip(d){stripData=d;if(!stripRaf)stripRaf=requestAnimationFrame(drawStrip)}
+function drawStrip(){
+  stripRaf=0;const d=stripData,c=$('#strip');if(!d||!c.clientWidth)return;
+  const W=c.clientWidth,H=c.clientHeight,r=window.devicePixelRatio||1;
+  c.width=Math.round(W*r);c.height=Math.round(H*r);const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
+  const cs=getComputedStyle(document.documentElement),col=n=>cs.getPropertyValue(n).trim();
+  const dur=Math.max(d.dur||1,1),X=t=>t/dur*W;
+  const parts=d.parts&&d.parts.length?d.parts:[{s:0,e:d.upTo!=null?d.upTo:dur,status:'active'}];
+  const sil=d.sil||[];
+  for(const p of parts){
+    const x0=X(p.s)+(p.s>0?1.5:0),x1=X(p.e)-(p.e<dur?1.5:0);if(x1<=x0)continue;
+    g.fillStyle=p.status==='done'?col('--ink'):p.status==='active'?col('--accent'):p.status==='failed'?col('--warn'):col('--line');
+    const block=(a,b)=>{const xa=Math.max(X(a),x0),xb=Math.min(Math.max(X(b),X(a)+0.6),x1);if(xb>xa)g.fillRect(xa,H*0.2,xb-xa,H*0.6)};
+    let t=p.s;
+    for(const s of sil){if(s[1]<=p.s||s[0]>=p.e)continue;if(s[0]>t)block(t,s[0]);t=Math.max(t,s[1])}
+    if(t<p.e)block(t,p.e);
+  }
+}
+window.addEventListener('resize',()=>strip(stripData));
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTimeout(()=>strip(stripData),50))}catch(_){}
+
+/* ---------- jobs ---------- */
+function newJob(f){
+  return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:f.name,size:f.size,created:Date.now(),
+    duration:0,status:'converting',parts:[],silences:[],roster:[],renames:{},
+    settings:{model:LS.get('model','gemini-4-hydrogen'),style:settingsUI.style,lang:settingsUI.lang,
+      speakers:$('#speakers').value.trim(),context:$('#context').value.trim(),boost:$('#boost').checked}};
+}
+async function startNew(file){
+  if(busy)return;
+  try{navigator.storage.persist().catch(()=>{})}catch(_){}
+  const job=newJob(file);
+  await saveJob(job);
+  run(job,file);
+}
+async function run(job,file){
+  if(busy)return;busy=true;stopFlag=false;current=job;
+  job.settings.model=LS.get('model',job.settings.model); // a resumed job uses the model chosen in Settings now
+  view('run');$('#errBox').hidden=true;$('#liveCard').hidden=true;$('#stop').hidden=false;
+  $('#runName').textContent=job.name+(job.size?' · '+size(job.size):'');
+  renderParts(job);wake(true);
+  try{
+    if(!job.parts.length){
+      if(!file)throw Object.assign(new Error('This recording was not finished converting. Choose the file again to start over.'),{fatal:true,noRetry:true});
+      await convert(job,file);
+    }
+    await transcribeAll(job);
+  }catch(e){
+    FF.kill();
+    if(stopFlag){
+      if(!job.parts.length){await deleteJob(job);goHome();}
+      else{job.status='paused';await saveJob(job);showError(job,'Stopped. Your progress is saved.')}
+    }else{
+      job.status=job.parts.length?'paused':'interrupted';await saveJob(job);
+      showError(job,e.message||String(e),e);
+    }
+  }finally{busy=false;curCtrl=null;wake(false);$('#stop').hidden=true;refreshHome()}
+}
+function showError(job,msg,e){
+  renderParts(job);
+  $('#errBox').hidden=false;$('#errMsg').textContent=msg;
+  $('#errRetry').hidden=!job.parts.length;
+  $('#errRetry').textContent=stopFlag?'Resume':'Try again';
+  $('#errSettings').hidden=!(e&&e.settings);
+  stage(stopFlag?'Paused':'Stopped',job.parts.length?`${job.parts.filter(p=>p.status==='done').length} of ${job.parts.length} parts done.`:'');
+}
+$('#errRetry').addEventListener('click',()=>{if(current)run(current,null)});
+$('#errSettings').addEventListener('click',openSettings);
+$('#errHome').addEventListener('click',goHome);
+$('#stop').addEventListener('click',()=>{stopFlag=true;if(curCtrl)curCtrl.abort();FF.kill()});
+
+/* ---------- step 1: shrink on the phone ---------- */
+async function convert(job,file){
+  stage('Getting the converter ready','One-time 32 MB download. After that it is stored on this phone.');bar(0);
+  await FF.load(got=>bar(Math.min(got/WASM_BYTES,1)));
+  if(stopFlag)throw new Error('Stopped');
+  const ext=((file.name.match(/\.[A-Za-z0-9]{1,5}$/)||['.m4a'])[0]).toLowerCase();
+  const name='input'+ext;
+  await FF.call('mount',{dir:'/in',file:new File([file],name,{type:file.type||''})});
+  let dur=0,last=0;const sil=[],tail=[],t0=performance.now();let shown=0;
+  stage('Shrinking the audio on your phone','Reading the file…');bar(0);
+  const prog=t=>{
+    if(!(t>last))return;last=t;if(!dur)return;
+    const now=performance.now();if(now-shown<300)return;shown=now;
+    const el=(now-t0)/1000,sp=t/Math.max(el,0.1);
+    bar(t/dur);sub(`${clock(t)} of ${clock(dur)} · ${sp>=10?sp.toFixed(0):sp.toFixed(1)}× real time · about ${clock((dur-t)/Math.max(sp,0.1))} left`);
+    strip({dur,sil,upTo:t});
+  };
+  FF.onlog=m=>{
+    tail.push(m);if(tail.length>40)tail.shift();let x;
+    if(!dur&&(x=/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(m)))dur=(+x[1])*3600+(+x[2])*60+(+x[3]);
+    if((x=/silence_end:\s*(-?\d+(?:\.\d+)?)\s*\|\s*silence_duration:\s*(\d+(?:\.\d+)?)/.exec(m)))sil.push([Math.max(0,+x[1]-(+x[2])),+x[1]]);
+    if((x=/time=\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(m)))prog((+x[1])*3600+(+x[2])*60+(+x[3]));
+  };
+  FF.onprog=d=>{if(d&&d.time>0)prog(d.time/1e6)};
+  const af=['highpass=f=60','silencedetect=n=-38dB:d=0.35'];
+  if(job.settings.boost)af.push('dynaudnorm=f=400:g=17:m=15');
+  const ret=await FF.exec(['-hide_banner','-i','/in/'+name,'-vn','-map','0:a:0','-af',af.join(','),
+    '-ac','1','-ar','16000','-c:a','libmp3lame','-b:a','48k','-f','mp3','/full.mp3']);
+  FF.onlog=null;FF.onprog=null;
+  try{await FF.call('unmount',{dir:'/in'})}catch(_){}
+  if(stopFlag)throw new Error('Stopped');
+  if(ret!==0){
+    const why=tail.filter(l=>/error|invalid|unsupported|matches no|could not|not find/i.test(l)).slice(-2).join(' ');
+    throw Object.assign(new Error('Could not read the audio in this file.'+(why?' ('+why.trim()+')':'')),{noRetry:true});
+  }
+  const full=await FF.call('read',{path:'/full.mp3'});
+  const est=full.length*8/48000;
+  if(!dur||Math.abs(dur-est)>Math.max(30,est*0.05))dur=est||last;
+  job.duration=dur;
+  await putBlob(job.id+':full',new Blob([full],{type:'audio/mpeg'}));
+  const cuts=planCuts(dur,sil);
+  job.silences=sil.filter(s=>s[1]-s[0]>=0.6).map(s=>[+s[0].toFixed(2),+s[1].toFixed(2)]);
+  stage('Cutting at natural pauses',`${cuts.length-1} part${cuts.length>2?'s':''} of about ${Math.round(PART/60)} minutes`);
+  const parts=[];
+  for(let i=0;i<cuts.length-1;i++){
+    if(stopFlag)throw new Error('Stopped');
+    const s=cuts[i],e=cuts[i+1];
+    const r=await FF.exec(['-hide_banner','-ss',s.toFixed(3),'-i','/full.mp3','-t',(e-s).toFixed(3),'-c','copy','-f','mp3','/p.mp3']);
+    if(r!==0)throw new Error('Could not cut the audio into parts.');
+    const u=await FF.call('read',{path:'/p.mp3'});await FF.call('rm',{path:'/p.mp3'});
+    await putBlob(job.id+':p'+i,new Blob([u],{type:'audio/mpeg'}));
+    parts.push({i,s,e,status:'pending'});bar((i+1)/(cuts.length-1));
+  }
+  await FF.call('rm',{path:'/full.mp3'});
+  FF.kill(); // free the converter's memory before uploading
+  job.parts=parts;job.status='ready';await saveJob(job);
+  renderParts(job);
+}
+// choose cut points near every PART seconds, preferring long pauses
+function planCuts(dur,sil){
+  const gaps=sil.filter(s=>s[1]-s[0]>=0.3).map(s=>({m:(s[0]+s[1])/2,d:s[1]-s[0]}));
+  const cuts=[0];let pos=0;
+  while(dur-pos>PART*1.3){
+    const ideal=pos+PART;let best=null;
+    for(const g of gaps){if(g.m<ideal-120||g.m>ideal+45)continue;
+      const score=Math.min(g.d,2.5)*10-Math.abs(g.m-ideal)/30;if(!best||score>best.score)best={m:g.m,score}}
+    const cut=best?best.m:ideal;cuts.push(cut);pos=cut;
+  }
+  cuts.push(dur);return cuts;
+}
+
+/* ---------- step 2: transcribe each part with Gemini ---------- */
+function renderParts(job){
+  const ol=$('#parts');ol.textContent='';
+  for(const p of job.parts){
+    const li=document.createElement('li');
+    const a=document.createElement('span');a.textContent='Part '+(p.i+1)+' ';
+    const t=document.createElement('span');t.className='t';t.textContent=clock(p.s)+'–'+clock(p.e);a.appendChild(t);
+    const b=document.createElement('span');b.className='pill '+(p.status||'');
+    b.textContent={done:'Done',active:'Transcribing…',failed:'Failed',pending:'Waiting'}[p.status]||'Waiting';
+    li.append(a,b);ol.appendChild(li);
+  }
+  strip({dur:job.duration,sil:job.silences,parts:job.parts});
+}
+async function transcribeAll(job){
+  job.status='running';await saveJob(job);
+  const n=job.parts.length;const times=[];
+  for(const p of job.parts){
+    if(p.status==='done')continue;
+    if(stopFlag)throw new Error('Stopped');
+    p.status='active';renderParts(job);
+    const done=job.parts.filter(x=>x.status==='done').length;
+    const avg=times.length?times.reduce((a,b)=>a+b,0)/times.length:0;
+    stage(`Transcribing part ${p.i+1} of ${n}`,`${clock(p.s)}–${clock(p.e)} · ${modelName(job.settings.model)}`+(avg?` · about ${Math.ceil(avg*(n-done)/60)} min left`:''));
+    bar(done/n);
+    const t0=performance.now();
+    try{await doPart(job,p);p.status='done';delete p.error;times.push((performance.now()-t0)/1000)}
+    catch(e){
+      if(e.fatal||stopFlag){p.status='pending';throw e}
+      p.status='failed';p.error=e.message;
+    }
+    await saveJob(job);renderParts(job);
+  }
+  bar(1);
+  job.status='done';await saveJob(job);
+  if(job.parts.every(p=>p.status==='done'))for(const p of job.parts)await delBlob(job.id+':p'+p.i);
+  showResult(job);
+}
+async function doPart(job,p){
+  const blob=await getBlob(job.id+':p'+p.i);
+  if(!blob)throw Object.assign(new Error('The audio for this part is missing from the phone’s storage. Start this recording again.'),{fatal:true});
+  const b64=await toB64(blob);
+  for(let tries=1;;tries++){
+    try{
+      const out=await gemini(job,p,b64);
+      p.segments=out.segments;mergeRoster(job,out);
+      if(job.settings.lang==='zh')await fixTraditional(p);
+      return;
+    }catch(e){
+      if(e.fatal||stopFlag||tries>=5)throw e;
+      let wait=e.retryAfter||Math.min(90,5*2**(tries-1));
+      while(wait>0&&!stopFlag){sub(`${e.message}. Trying again in ${wait}s…`);await sleep(1000);wait--}
+      await whenVisible();
+      if(stopFlag)throw e;
+      sub(`${clock(p.s)}–${clock(p.e)} · try ${tries+1}`);
+    }
+  }
+}
+const SCHEMA={type:'OBJECT',properties:{
+  segments:{type:'ARRAY',items:{type:'OBJECT',properties:{speaker:{type:'STRING'},text:{type:'STRING'}},required:['speaker','text'],propertyOrdering:['speaker','text']}},
+  speakers:{type:'ARRAY',items:{type:'OBJECT',properties:{label:{type:'STRING'},notes:{type:'STRING'}},required:['label','notes'],propertyOrdering:['label','notes']}}},
+  required:['segments','speakers'],propertyOrdering:['segments','speakers']};
+function sysPrompt(s){
+  const zh=s.lang==='zh',who=zh?'說話者':'Speaker';
+  return [
+'You are an expert transcriptionist. You receive one part of a longer audio recording and return a complete, accurate transcript of that part as JSON.',
+'',
+'ACCURACY',
+'- Transcribe every utterance in the clip, from the first second to the last. Never summarize, shorten, skip, reorder or paraphrase, even when a passage is long or repetitive.',
+'- Do not translate. Keep English words and phrases in English, spelled correctly, exactly where they were spoken. Switching between Mandarin and English inside one sentence is normal.',
+zh?'- Write Mandarin in Traditional Chinese characters as used in Taiwan (繁體中文，台灣用字), never Simplified. Use full-width punctuation (，。？！、：；「」) in Chinese sentences and normal punctuation in English sentences.'
+  :'- Write each language in its own standard script. Write any Chinese in Traditional Chinese characters (繁體中文).',
+'- When a word is hard to hear, write your best guess followed by (?). For a stretch that is completely inaudible write '+(zh?'[聽不清楚]':'[inaudible]')+'. Never invent words to fill a gap.',
+'- Use the spellings from the context and vocabulary list for names, brands and jargon whenever they match what is said.',
+'- Write figures with Arabic numerals: amounts, prices, percentages, dates, times and quantities'+(zh?' (e.g. 3,500 元、15%、3 月 2 日).':'.'),
+s.style==='verbatim'
+ ?'- STRICT VERBATIM: keep every word exactly as spoken, including filler sounds (嗯, 呃, 啊, um, uh), repetitions and false starts. Add punctuation for readability only.'
+ :'- CLEAN VERBATIM: remove filler sounds and verbal tics (嗯, 呃, 啊, 欸, 那個 or 就是 when used only as filler, um, uh, you know), stutters, false starts and immediate repetitions. Keep every meaningful word, the speaker’s own wording and word order, slang and tone. Do not rewrite into formal language, do not correct grammar, do not condense. Add correct punctuation and sentence breaks.',
+'- Mark meaningful non-speech only when it matters to the conversation, in square brackets, e.g. '+(zh?'[笑聲]、[電話響]':'[laughs], [phone rings]')+'. Ignore background noise and music.',
+'',
+'SPEAKERS',
+'- Tell the speakers apart by voice. Start a new segment every time the speaker changes; never put two speakers in one segment.',
+'- Use a real name as the label when the user supplied names and you can tell which voice is which, or when the conversation makes it clear (for example, someone is addressed by name and answers). Otherwise label voices "'+who+' A", "'+who+' B" and so on, in order of first appearance.',
+'- Reuse the labels in the known-speaker list for the same voices, so labels stay consistent across parts. Add a new label only for a voice that is genuinely new.',
+'- Split a long turn by one speaker into several segments with the same label at natural paragraph breaks (about every 4 to 8 sentences).',
+'- In "speakers", list every label used in this part with a short note that helps recognise the voice and role, e.g. "'+(zh?'女聲，客戶，詢問報價':'female, the client, asks about pricing')+'".',
+'',
+'OUTPUT',
+'- Return only JSON that matches the schema: "segments" in spoken order, then "speakers". No timestamps, headings or commentary inside the text.'
+  ].join('\n');
+}
+function tailText(job,i){
+  const prev=job.parts[i-1];if(!prev||!prev.segments||!prev.segments.length)return '';
+  const s=prev.segments.slice(-4).map(x=>x.speaker+': '+x.text).join('\n');
+  return s.length>700?s.slice(-700):s;
+}
+function partPrompt(job,p){
+  const s=job.settings,r=job.roster||[],L=[];
+  L.push(`Recording: "${job.name}". This audio is part ${p.i+1} of ${job.parts.length}, covering ${clock(p.s)}–${clock(p.e)} of the full recording.`);
+  L.push('Speaker names supplied by the user: '+(s.speakers||'none'));
+  L.push('Context and vocabulary: '+(s.context||'none'));
+  L.push(r.length?'Known speakers from earlier parts:\n'+r.map(x=>`- ${x.label}: ${x.notes}`).join('\n'):'Known speakers from earlier parts: none yet.');
+  const t=tailText(job,p.i);if(t)L.push('End of the previous part, for continuity only (do not transcribe it again):\n"…'+t+'"');
+  L.push('Transcribe this part now. It may start or end mid-sentence; transcribe only what is in this clip.');
+  return L.join('\n\n');
+}
+function mergeRoster(job,out){
+  job.roster=job.roster||[];
+  const add=(label,notes)=>{label=String(label||'').trim();if(!label)return;const r=job.roster.find(x=>x.label===label);
+    if(r){if(notes)r.notes=notes}else job.roster.push({label,notes:notes||''})};
+  for(const s of out.speakers)add(s.label,String(s.notes||'').trim());
+  for(const s of out.segments)add(s.speaker,'');
+}
+const soft=(m,x)=>Object.assign(new Error(m),{soft:true},x||{});
+const hard=(m,x)=>Object.assign(new Error(m),{fatal:true},x||{});
+async function apiError(res){let e={};try{e=(await res.json()).error||{}}catch(_){}return classify(res.status,e)}
+function classify(code,e){
+  const msg=String(e.message||''),all=msg+' '+JSON.stringify(e.details||'');
+  if(code===400&&/API key not valid|API_KEY_INVALID/i.test(all))return hard('Gemini rejected your API key. Open Settings and paste it again.',{settings:true});
+  if(code===401||code===403)return hard('Your key can’t use this model. Open Settings, tap Check key, and pick a model that works.'+(msg?' ('+msg.slice(0,140)+')':''),{settings:true});
+  if(code===404)return hard('This model wasn’t found. Open Settings, tap Check key, and pick another model.',{settings:true});
+  if(code===429){
+    if(/limit:\s*0\b/.test(all))return hard('This model isn’t part of your key’s free tier. Open Settings and choose Gemini 4 Hydrogen, or turn on billing in Google AI Studio.',{settings:true});
+    if(/PerDay|per day|daily/i.test(all))return hard('Today’s free Gemini quota is used up. Your progress is saved: tap Try again tomorrow, or turn on billing in Google AI Studio.');
+    let ra=0;for(const d of e.details||[])if(d&&d.retryDelay)ra=parseFloat(d.retryDelay)||0;
+    return soft('Gemini is busy (rate limit)',{retryAfter:ra?Math.ceil(ra)+2:30});
+  }
+  if(code===400)return hard('Gemini couldn’t process this part: '+(msg||'bad request'));
+  return soft('Gemini error '+code+(msg?': '+msg.slice(0,100):''));
+}
+function preview(raw){
+  const re=/"text"\s*:\s*"((?:[^"\\]|\\.)*)/g;let m,out=[];
+  while((m=re.exec(raw))){let v=m[1].replace(/\\u[0-9a-fA-F]{0,3}$|\\$/,'');try{v=JSON.parse('"'+v+'"')}catch(_){}out.push(v)}
+  const s=out.slice(-3).join(' ');return s.length>320?'…'+s.slice(-320):s;
+}
+function requestBody(job,p,b64){
+  return {
+    systemInstruction:{parts:[{text:sysPrompt(job.settings)}]},
+    contents:[{role:'user',parts:[{inlineData:{mimeType:'audio/mp3',data:b64}},{text:partPrompt(job,p)}]}],
+    generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA}
+  };
+}
+async function gemini(job,p,b64){
+  if(window.__mtMock)return window.__mtMock(job,p,b64,t=>{$('#liveCard').hidden=false;$('#live').textContent=preview(t)});
+  const key=LS.get('key','');
+  if(!key)throw hard('Add your Gemini API key in Settings.',{settings:true});
+  const body=requestBody(job,p,b64);
+  const ctrl=new AbortController();curCtrl=ctrl;let idle=0,timedOut=false;
+  const kick=()=>{clearTimeout(idle);idle=setTimeout(()=>{timedOut=true;ctrl.abort()},240000)};kick();
+  let res;
+  try{res=await fetch(`${API}/models/${encodeURIComponent(job.settings.model)}:streamGenerateContent?alt=sse`,
+    {method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:ctrl.signal})}
+  catch(e){clearTimeout(idle);throw soft(timedOut?'Gemini took too long':navigator.onLine===false?'You’re offline':'Network problem')}
+  if(!res.ok){clearTimeout(idle);throw await apiError(res)}
+  let raw='',finish='',blocked='',buf='';
+  const rd=res.body.getReader(),dec=new TextDecoder();
+  const eat=ev=>{for(const line of ev.split('\n')){
+    if(!line.startsWith('data:'))continue;let j;try{j=JSON.parse(line.slice(5))}catch(_){continue}
+    if(j.error)throw classify(j.error.code||500,j.error);
+    if(j.promptFeedback&&j.promptFeedback.blockReason)blocked=j.promptFeedback.blockReason;
+    const c=j.candidates&&j.candidates[0];if(!c)continue;
+    for(const part of (c.content&&c.content.parts)||[])if(part.text&&!part.thought)raw+=part.text;
+    if(c.finishReason)finish=c.finishReason;}
+    if(raw){$('#liveCard').hidden=false;$('#live').textContent=preview(raw)}};
+  try{
+    for(;;){const {done,value}=await rd.read();if(done)break;kick();
+      buf+=dec.decode(value,{stream:true}).replace(/\r/g,'');let k;
+      while((k=buf.indexOf('\n\n'))>=0){eat(buf.slice(0,k));buf=buf.slice(k+2)}}
+    if(buf.trim())eat(buf);
+  }catch(e){if(e.fatal||e.soft)throw e;throw soft(timedOut?'Gemini took too long':'The connection dropped')}
+  finally{clearTimeout(idle)}
+  if(blocked)throw soft('Gemini declined this part ('+blocked+')');
+  if(finish&&finish!=='STOP')throw soft('Gemini stopped early ('+finish+')');
+  let out;try{out=JSON.parse(raw)}catch(_){throw soft('Gemini sent an incomplete answer')}
+  if(!out||!Array.isArray(out.segments))throw soft('Gemini sent an unexpected answer');
+  out.segments=out.segments.filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>({speaker:String(x.speaker||'?').trim()||'?',text:x.text.trim()}));
+  out.speakers=Array.isArray(out.speakers)?out.speakers.filter(x=>x&&x.label):[];
+  return out;
+}
+// Safety net: if Simplified characters slip through, convert them (character level, Taiwan standard).
+const SIMP='这们个说时来为会对发经还进过么现样实问关门东车长开头话认让应该业务产买卖价钱网号码线电视软处习学书点见观觉爱给没从将与当吗间题级结论报证资讯设备费单项场动员机构营销术语计运总监导师课讲听读写诉谢请';
+const simpCount=t=>{let n=0;for(const ch of t)if(SIMP.includes(ch))n++;return n};
+let cc=null;
+async function fixTraditional(p){
+  if(!p.segments.some(s=>simpCount(s.text)>=2))return;
+  try{
+    if(!cc){await loadScript(OPENCC);cc=window.OpenCC.Converter({from:'cn',to:'tw'})}
+    for(const s of p.segments)if(simpCount(s.text))s.text=cc(s.text);
+  }catch(_){}
+}
+
+/* ---------- step 3: the transcript ---------- */
+function labels(job){const seen=[];for(const p of job.parts)for(const s of p.segments||[])if(!seen.includes(s.speaker))seen.push(s.speaker);return seen}
+function blocks(job){
+  const ren=job.renames||{},out=[];let last=null;
+  for(const p of job.parts){
+    if(p.status!=='done'){out.push({gap:true,text:`[${clock(p.s)}–${clock(p.e)} ${job.settings.lang==='zh'?'未轉錄':'not transcribed'}]`});last=null;continue}
+    for(const s of p.segments||[]){
+      const who=(ren[s.speaker]||'').trim()||s.speaker;
+      if(last&&last.key===s.speaker)last.paras.push(s.text);
+      else{last={who,key:s.speaker,paras:[s.text]};out.push(last)}
+    }
+  }
+  return out;
+}
+function plainText(job){
+  const sep=job.settings.lang==='zh'?'：':': ';
+  const head=job.name+'\n'+[when(job.created),clock(job.duration),modelName(job.settings.model)].join(' · ');
+  return head+'\n\n'+blocks(job).map(b=>b.gap?b.text:b.who+sep+b.paras.join('\n\n')).join('\n\n')+'\n';
+}
+function showResult(job){
+  current=job;view('result');
+  $('#resTitle').textContent=baseName(job.name);
+  const n=job.parts.length,ok=job.parts.filter(p=>p.status==='done').length;
+  $('#resMeta').textContent=[clock(job.duration),n+' part'+(n>1?'s':''),modelName(job.settings.model),when(job.created)].join(' · ');
+  $('#resWarn').hidden=ok===n;
+  $('#resWarn').textContent=ok===n?'':`${n-ok} part${n-ok>1?'s were':' was'} not transcribed. Tap “Retry missing parts” below.`;
+  $('#retryFailed').hidden=ok===n;
+  renderSpeakers(job);renderDoc(job);
+}
+function colorOf(job,key){const i=labels(job).indexOf(key);return 'var(--sp'+((i<0?0:i)%6+1)+')'}
+function renderSpeakers(job){
+  const box=$('#spk');box.textContent='';const ls=labels(job);
+  $('#spkCard').hidden=!ls.length;
+  for(const l of ls){
+    const row=document.createElement('label');row.className='spk';
+    const dot=document.createElement('i');dot.style.background=colorOf(job,l);
+    const inp=document.createElement('input');inp.value=(job.renames||{})[l]||'';inp.placeholder=l;inp.autocomplete='off';
+    inp.setAttribute('aria-label','Name for '+l);
+    inp.addEventListener('input',()=>{job.renames=job.renames||{};job.renames[l]=inp.value;renderDoc(job);clearTimeout(inp._t);inp._t=setTimeout(()=>saveJob(job),400)});
+    row.append(dot,inp);
+    const r=(job.roster||[]).find(x=>x.label===l);
+    if(r&&r.notes){const sm=document.createElement('small');sm.textContent=l+' · '+r.notes;row.appendChild(sm)}
+    box.appendChild(row);
+  }
+}
+function renderDoc(job){
+  const doc=$('#doc');doc.textContent='';
+  for(const b of blocks(job)){
+    if(b.gap){const p=document.createElement('p');p.className='gap';p.textContent=b.text;doc.appendChild(p);continue}
+    const t=document.createElement('section');t.className='turn';
+    const w=document.createElement('div');w.className='who';w.style.color=colorOf(job,b.key);w.textContent=b.who;t.appendChild(w);
+    for(const para of b.paras){const p=document.createElement('p');p.textContent=para;t.appendChild(p)}
+    doc.appendChild(t);
+  }
+}
+const txtBlob=job=>new Blob([plainText(job)],{type:'text/plain;charset=utf-8'});
+$('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(plainText(current));toast('Copied')}catch(_){toast('Copy failed, use Share instead')}});
+$('#share').addEventListener('click',()=>shareBlob(txtBlob(current),baseName(current.name)+' transcript.txt',baseName(current.name)));
+$('#saveTxt').addEventListener('click',()=>saveBlob(txtBlob(current),baseName(current.name)+' transcript.txt'));
+$('#shareMp3').addEventListener('click',async()=>{const b=await getBlob(current.id+':full');if(!b)return toast('The small audio is no longer saved');shareBlob(b,baseName(current.name)+' (small).mp3',baseName(current.name))});
+$('#retryFailed').addEventListener('click',()=>{for(const p of current.parts)if(p.status!=='done')p.status='pending';run(current,null)});
+$('#delJob').addEventListener('click',async()=>{if(!confirm('Delete this transcript and its audio from this phone?'))return;await deleteJob(current);goHome()});
+$('#back').addEventListener('click',goHome);
+
+/* ---------- home: saved jobs ---------- */
+function goHome(){current=null;view('home');refreshHome()}
+async function refreshHome(){
+  updateStart();
+  const jobs=(await DB.all('jobs')).sort((a,b)=>b.created-a.created);
+  const ul=$('#recent');ul.textContent='';$('#recentWrap').hidden=!jobs.length;
+  const rb=$('#resumeBox');rb.textContent='';
+  const open=jobs.find(j=>j.parts&&j.parts.length&&j.status!=='done');
+  if(open&&!busy){
+    const d=document.createElement('div');d.className='banner';
+    const p=document.createElement('p');const ok=open.parts.filter(x=>x.status==='done').length;
+    p.textContent=`Unfinished: ${baseName(open.name)} · ${ok} of ${open.parts.length} parts done`;
+    const b=document.createElement('button');b.textContent='Resume';b.addEventListener('click',()=>run(open,null));
+    d.append(p,b);rb.appendChild(d);
+  }
+  for(const j of jobs){
+    const li=document.createElement('li');
+    const o=document.createElement('button');o.className='open';
+    const b=document.createElement('b');b.textContent=baseName(j.name);
+    const ok=(j.parts||[]).filter(x=>x.status==='done').length;
+    const st=j.status==='done'?(ok===j.parts.length?'Done':`${ok} of ${j.parts.length} parts`)
+      :j.parts&&j.parts.length?`Paused · ${ok} of ${j.parts.length} parts`:'Interrupted while shrinking';
+    const s=document.createElement('span');s.textContent=[when(j.created),j.duration?clock(j.duration):'',st].filter(Boolean).join(' · ');
+    o.append(b,s);
+    o.addEventListener('click',()=>{if(busy)return view('run');if(j.status==='done')showResult(j);else if(j.parts&&j.parts.length)run(j,null);else{picked=null;toast('Choose the file again to start over');deleteJob(j).then(refreshHome)}});
+    const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','Delete '+baseName(j.name));
+    x.addEventListener('click',async()=>{if(!confirm('Delete “'+baseName(j.name)+'” from this phone?'))return;await deleteJob(j);refreshHome()});
+    li.append(o,x);ul.appendChild(li);
+  }
+}
+
+/* ---------- settings ---------- */
+function fillModels(list){
+  const sel=$('#model'),cur=LS.get('model','gemini-4-hydrogen');sel.textContent='';
+  const ids=list?list.map(m=>m.id):MODELS.map(m=>m[0]);
+  const ordered=[...MODELS.map(m=>m[0]).filter(id=>ids.includes(id)),...ids.filter(id=>!MODELS.some(m=>m[0]===id))];
+  if(!ordered.includes(cur))ordered.push(cur);
+  for(const id of ordered){const o=document.createElement('option');o.value=id;
+    const m=MODELS.find(x=>x[0]===id);const extra=list&&list.find(x=>x.id===id);
+    o.textContent=m?m[1]+' · '+m[2]:(extra&&extra.label?extra.label+' ('+id+')':id);sel.appendChild(o)}
+  sel.value=cur;
+}
+function openSettings(){$('#key').value=LS.get('key','');fillModels(LS.get('models',null));$('#keyStatus').textContent='';$('#keyStatus').className='status';
+  const d=$('#settings');if(d.showModal)d.showModal();else d.setAttribute('open','')}
+$('#openSettings').addEventListener('click',openSettings);
+$('#closeSettings').addEventListener('click',()=>{const k=$('#key').value.trim();if(k)LS.set('key',k);$('#settings').close();updateStart()});
+$('#settings').addEventListener('close',()=>{const k=$('#key').value.trim();if(k)LS.set('key',k);updateStart()});
+$('#showKey').addEventListener('click',()=>{const k=$('#key');k.type=k.type==='password'?'text':'password';$('#showKey').textContent=k.type==='password'?'Show':'Hide'});
+$('#model').addEventListener('change',e=>LS.set('model',e.target.value));
+async function probe(key,id){
+  try{const r=await fetch(`${API}/models/${encodeURIComponent(id)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{role:'user',parts:[{text:'Reply with the single word OK.'}]}]})});
+    if(r.ok)return true;return (await apiError(r)).message}catch(_){return 'Network problem'}
+}
+$('#checkKey').addEventListener('click',async()=>{
+  const st=$('#keyStatus'),key=$('#key').value.trim();
+  const say=(t,c)=>{st.textContent=t;st.className='status '+(c||'')};
+  if(!key)return say('Paste your key first.','bad');
+  LS.set('key',key);updateStart();say('Checking your key…');
+  let list=[];
+  try{const r=await fetch(API+'/models?pageSize=1000',{headers:{'x-goog-api-key':key}});
+    if(!r.ok)throw await apiError(r);
+    const j=await r.json();
+    list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
+      .map(m=>({id:String(m.name).replace(/^models\//,''),label:m.displayName||''})).filter(m=>/^gemini-/.test(m.id)&&!SKIP.test(m.id));
+  }catch(e){return say(e.message||'Could not reach Gemini.','bad')}
+  LS.set('models',list);fillModels(list);
+  const tried=[];
+  for(const id of ['gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash',...list.map(m=>m.id)]){
+    if(tried.includes(id)||!list.some(m=>m.id===id))continue;tried.push(id);
+    say('Checking '+modelName(id)+'…');
+    const ok=await probe(key,id);
+    if(ok===true){LS.set('model',id);$('#model').value=id;
+      return say('Key works. Using '+modelName(id)+(tried.length>1?' (the stronger model needs billing on your key).':'.'),'good')}
+  }
+  say('Your key works but no transcription model answered. Check the key in Google AI Studio.','bad');
+});
+$('#wipe').addEventListener('click',async()=>{if(!confirm('Delete all saved transcripts and audio from this phone? Your key stays.'))return;
+  for(const j of await DB.all('jobs'))await deleteJob(j);toast('Deleted');refreshHome()});
+
+/* ---------- start ---------- */
+(async()=>{
+  // a job that was running when the page closed is now paused
+  for(const j of await DB.all('jobs')){
+    if(j.status==='running'||j.status==='ready'){j.status='paused';for(const p of j.parts||[])if(p.status==='active')p.status='pending';await saveJob(j)}
+    if(j.status==='converting'){j.status='interrupted';await saveJob(j)}
+  }
+  refreshHome();
+  if(!LS.get('key',''))setTimeout(()=>{if(!LS.get('key',''))openSettings()},400);
+})();
+window.MT={choose,FF,DB,planCuts,plainText,requestBody,get current(){return current}};
+}
+</script>
+</body>
+</html>
